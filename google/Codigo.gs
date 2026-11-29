@@ -107,6 +107,7 @@ function soloDueno_() {
 function api(accion, token, datos) {
   try {
     datos = datos || {};
+    var conocidas = datos._fotos || {}; // fotos que la página ya tiene
     if (accion === 'login') return { ok: true, data: login_(datos) };
     if (accion === 'marca') return { ok: true, data: { nombreClub: config_().nombreClub } };
 
@@ -119,7 +120,7 @@ function api(accion, token, datos) {
       if (accion === 'datos') return { ok: true, data: { yo: publico_(yo) } };
       throw new Error('Primero debes cambiar tu clave temporal.');
     }
-    if (accion === 'datos') return { ok: true, data: datos_(yo) };
+    if (accion === 'datos') return { ok: true, data: datos_(yo, conocidas) };
 
     var acciones = {
       asistencia: { fn: guardarAsistencia_, roles: ['admin', 'entrenador'] },
@@ -136,7 +137,7 @@ function api(accion, token, datos) {
     var a = acciones[accion];
     if (a.roles.indexOf(yo.rol) < 0) throw new Error('No tienes permiso para hacer esto.');
     var extra = conBloqueo_(function () { return a.fn(datos, yo); });
-    var res = datos_(yo);
+    var res = datos_(yo, conocidas);
     if (extra) res.extra = extra;
     return { ok: true, data: res };
   } catch (e) {
@@ -210,7 +211,7 @@ function cambiarClave_(yo, token, d) {
 }
 
 /* ───────────── Lectura de datos ───────────── */
-function datos_(yo) {
+function datos_(yo, conocidas) {
   var admin = yo.rol === 'admin';
   var desde = Utilities.formatDate(new Date(Date.now() - 400 * 86400000), zona_(), 'yyyy-MM-dd');
   var res = {
@@ -220,6 +221,10 @@ function datos_(yo) {
     jugadores: leer_('Jugadores').map(function (j) {
       j.activo = j.activo !== 'NO';
       j.becado = j.becado === 'SI';
+      if (j.foto) { // si la página ya tiene esta foto, no se vuelve a enviar
+        j.fotoVer = j.foto.length + ':' + j.foto.slice(-24);
+        if (conocidas && conocidas[j.id] === j.fotoVer) delete j.foto;
+      }
       j.cuota = j.cuota === '' ? '' : Number(j.cuota);
       if (!admin) { delete j.cuota; delete j.becado; }
       return j;
