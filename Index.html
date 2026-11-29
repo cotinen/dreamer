@@ -230,17 +230,32 @@ function aplicarTema(){
 }
 
 /* ── Comunicación con Google ── */
+var enGoogle = !!(window.google && google.script && google.script.run);
+function errorConfig(){
+  if(enGoogle) return '';
+  return /^https:\/\/script\.google\.com\/.+\/exec$/.test(window.API_URL || '') ? '' : 'Falta configurar el sistema: pega tu dirección terminada en /exec en el archivo config.js';
+}
+function enviarPeticion(accion, datos, bien, sinRed){
+  if(enGoogle) return google.script.run.withSuccessHandler(bien).withFailureHandler(sinRed).api(accion, token, datos);
+  if(errorConfig()) return sinRed(errorConfig());
+  var corte = window.AbortController ? new AbortController() : null;
+  var reloj = setTimeout(function(){ if(corte) corte.abort(); }, 60000);
+  /* text/plain evita la consulta previa del navegador, que Apps Script no responde */
+  fetch(window.API_URL, { method:'POST', credentials:'omit', redirect:'follow', signal: corte ? corte.signal : undefined,
+    headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify({ accion:accion, token:token, datos:datos }) })
+    .then(function(r){ if(!r.ok) throw new Error('respuesta'); return r.json(); })
+    .then(function(r){ clearTimeout(reloj); bien(r); }, function(){ clearTimeout(reloj); sinRed(); });
+}
 function api(accion, datos, listo, fallo){
   ocupado++; $('#cargando').hidden = false;
   function fin(){ if(--ocupado <= 0){ ocupado = 0; $('#cargando').hidden = true; } }
   function mal(msg){ if(fallo) fallo(msg); else aviso(msg, true); }
-  google.script.run.withSuccessHandler(function(r){
+  enviarPeticion(accion, datos || {}, function(r){
     fin();
     if(r && r.ok) return listo && listo(r.data);
     if(r && r.sesion === false){ cerrar(); error(r.error); return; }
     mal(r ? r.error : 'No hubo respuesta.');
-  }).withFailureHandler(function(){ fin(); mal('Sin conexión con Google. Revisa tu internet e intenta otra vez.'); })
-    .api(accion, token, datos || {});
+  }, function(motivo){ fin(); mal(typeof motivo === 'string' ? motivo : 'Sin conexión con Google. Revisa tu internet e intenta otra vez.'); });
 }
 var tAviso;
 function aviso(t, mal){ var a = $('#aviso'); a.textContent = t; a.className = mal ? 'mal' : ''; a.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(function(){ a.hidden = true; }, 3800); }
@@ -249,7 +264,7 @@ function error(t){ var e = $('#e-login'); e.textContent = t || ''; e.hidden = !t
 function cerrar(){
   token = ''; D = null; sucio = false; marcas = {}; guardado('token', null);
   cerrarModal(); $('#app').hidden = true; $('#vista').innerHTML = ''; $('#acceso').hidden = false; $('#f-login').reset(); error('');
-  api('marca', {}, function(m){ $('#titulo-acceso').textContent = m.nombreClub; }, function(){});
+  api('marca', {}, function(m){ $('#titulo-acceso').textContent = m.nombreClub; }, function(m){ if(errorConfig()) error(m); });
 }
 function cargar(){ api('datos', {}, recibir, function(m){ cerrar(); error(m); }); }
 function recibir(data){
@@ -642,7 +657,13 @@ window.addEventListener('beforeunload', function(e){ if(sucio){ e.preventDefault
 
 $$('[data-ic]').forEach(function(el){ el.innerHTML = svg(el.dataset.ic); });
 aplicarTema();
-if(token) cargar(); else cerrar();
+function iniciar(){ if(token && !errorConfig()) cargar(); else cerrar(); }
+if(enGoogle) iniciar();
+else { /* Publicado en Hostinger: primero se lee config.js */
+  var sc = document.createElement('script');
+  sc.src = 'config.js?v=' + Date.now(); sc.onload = sc.onerror = iniciar;
+  document.head.appendChild(sc);
+}
 })();
 </script>
 </body>

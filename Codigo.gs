@@ -1,6 +1,8 @@
 /**
  * SISTEMA DE ASISTENCIAS Y MENSUALIDADES
- * Base de datos: Google Sheets. Archivo 1 de 2 (el otro es "Index").
+ * Base de datos: Google Sheets.
+ * Si publicas en Google necesitas además el archivo "Index".
+ * Si publicas la página en Hostinger, basta con este archivo.
  *
  * PARA INSTALAR: elige la función "instalar" arriba y presiona ▶ Ejecutar.
  * SI OLVIDAS LA CLAVE: ejecuta la función "restablecerAdmin".
@@ -21,9 +23,30 @@ var VUELTAS_HASH = 1000;
 
 /* ───────────── Página web ───────────── */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Asistencias y Mensualidades')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+  try {
+    return HtmlService.createHtmlOutputFromFile('Index')
+      .setTitle('Asistencias y Mensualidades')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+  } catch (e) { // sin archivo "Index": la página está en Hostinger
+    return json_({ ok: true, mensaje: 'Conexión activa. Abre tu sistema desde tu dominio.' });
+  }
+}
+
+/* Recibe las peticiones de la página publicada en Hostinger */
+function doPost(e) {
+  var p;
+  try {
+    var texto = e.postData.contents;
+    if (texto.length > 200000) throw new Error('Petición demasiado grande');
+    p = JSON.parse(texto);
+    if (!p || typeof p.accion !== 'string') throw new Error('Petición incompleta');
+  } catch (err) {
+    return json_({ ok: false, error: 'Petición no válida.' });
+  }
+  return json_(api(p.accion, p.token, p.datos));
+}
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /* ───────────── Instalación (solo el dueño de la planilla) ───────────── */

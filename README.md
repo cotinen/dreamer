@@ -18,6 +18,7 @@ Usa **Google Sheets** como base de datos y **Google Apps Script** como servidor.
 | --- | --- |
 | `Codigo.gs` | Base de datos y seguridad |
 | `Index.html` | Pantallas del sistema |
+| `hostinger/` | Archivos para publicar las pantallas en Hostinger |
 
 ## Instalación (sin programar)
 
@@ -31,6 +32,19 @@ Usa **Google Sheets** como base de datos y **Google Apps Script** como servidor.
 8. Abre la dirección terminada en `/exec`, ingresa, crea tu clave y completa **Ajustes**.
 
 ¿Olvidaste la clave? Ejecuta la función `restablecerAdmin` desde Apps Script.
+
+## Opción: publicar en Hostinger (con tu dominio)
+
+Los datos se siguen guardando en Google Sheets.
+
+1. Haz los pasos 1 a 7 de la instalación. Para Hostinger **no necesitas** crear el archivo `Index` (paso 4).
+2. Copia la dirección terminada en `/exec`.
+3. En Hostinger (hPanel), abre el **Administrador de archivos** y entra a una carpeta **nueva o vacía** (subdominio o `public_html/club`). No reemplaces los archivos de otro sitio.
+4. Sube `index.html`, `config.js` y `.htaccess` de la carpeta `hostinger/`.
+5. Edita `config.js` y reemplaza `PEGA_AQUI_TU_DIRECCION` por tu dirección `/exec`, dejando las comillas. Guarda.
+6. Abre tu dominio, ingresa con `admin` y la clave temporal.
+
+Si ya habías publicado una versión anterior del código en Google, pega el nuevo `Codigo.gs` y crea una **Nueva versión** de la implementación.
 
 ## Importante
 
