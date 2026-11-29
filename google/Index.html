@@ -229,7 +229,7 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function guardado(k, v){ try{ if(v === undefined) return localStorage.getItem(k); if(v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } }
 
 var D = null, token = guardado('token') || '', vista = 'inicio';
-var F = { mes:'', cat:'', fecha:'', catA:'', estado:'', buscar:'', verBajas:false };
+var F = { mes:'', fecha:'', estado:'', buscar:'', verBajas:false };
 var marcas = {}, sucio = false, ocupado = 0;
 
 /* ── Tema claro / oscuro ── */
@@ -293,11 +293,6 @@ function plata(n){ return '$' + Math.round(n).toString().replace(/\B(?=(\d{3})+(
 function pct(a, b){ return b ? Math.round(a*100/b) : null; }
 function tx(p){ return p === null ? '—' : p + '%'; }
 function esAdmin(){ return D.yo.rol === 'admin'; }
-function categorias(){
-  var c = D.config.categorias.split(',').map(function(x){ return x.trim(); }).filter(Boolean);
-  D.jugadores.forEach(function(j){ if(c.indexOf(j.categoria) < 0) c.push(j.categoria); });
-  return c;
-}
 function jug(id){ return D.jugadores.filter(function(j){ return j.id === id; })[0]; }
 function ordenar(l){ return l.sort(function(a,b){ return a.nombre.localeCompare(b.nombre, 'es'); }); }
 function corresponde(j, m){ return m >= D.config.inicioCobros && m >= j.ingreso.slice(0,7) && (!j.baja || m <= j.baja.slice(0,7)); }
@@ -356,7 +351,6 @@ function avatar(j, cls){
   var ini = j.nombre.split(/\s+/).slice(0,2).map(function(p){ return p.charAt(0); }).join('').toUpperCase();
   return '<span class="avatar ' + (cls||'') + '" aria-hidden="true">' + esc(ini) + '</span>';
 }
-function opciones(l, sel, todas){ return (todas ? '<option value="">' + todas + '</option>' : '') + l.map(function(c){ return '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join(''); }
 function navMes(){ return '<div class="mesnav"><button class="icono" data-a="mes" data-v="-1" aria-label="Mes anterior">' + svg('izq') + '</button><b>' + nomMes(F.mes) + '</b><button class="icono" data-a="mes" data-v="1" aria-label="Mes siguiente">' + svg('der') + '</button></div>'; }
 function kpi(t, v, s, barra, cls){ return '<div class="card kpi"><div class="t">' + t + '</div><div class="v">' + v + '</div>' + (barra == null ? '' : '<div class="barra ' + (cls||'') + '"><i style="width:' + barra + '%"></i></div>') + '<div class="s">' + s + '</div></div>'; }
 function apilada(partes){
@@ -385,10 +379,10 @@ function pintar(){
 }
 
 function vInicio(){
-  var lista = D.jugadores.filter(function(j){ return !F.cat || j.categoria === F.cat; });
+  var lista = D.jugadores.slice();
   var activos = lista.filter(function(j){ return j.activo; });
   var as = resumenAsistencia(F.mes, mapaIds(lista));
-  var h = '<div class="filtros">' + navMes() + '<select data-f="cat" aria-label="Categoría">' + opciones(categorias(), F.cat, 'Todas las categorías') + '</select></div>';
+  var h = '<div class="filtros">' + navMes() + '</div>';
   var pg = esAdmin() ? resumenPagos(F.mes, lista) : null;
   h += '<div class="grid kpis">' + kpi('% Asistencia', tx(as.pct), as.P + ' presentes de ' + (as.P + as.A) + ' registros', as.pct || 0);
   if(pg){
@@ -398,7 +392,7 @@ function vInicio(){
       kpi('Pendiente del mes', plata(pg.saldo), (pg.n.pendiente + pg.n.atrasado + pg.n.parcial) + ' jugadores por pagar') +
       kpi('Deuda total a hoy', plata(total), deudores.length + ' jugadores con deuda');
   } else {
-    h += kpi('Jugadores activos', activos.length, F.cat || 'Todas las categorías') + kpi('Ausencias', as.A, 'En el mes') + kpi('Justificados', as.J, 'No afectan el %');
+    h += kpi('Jugadores activos', activos.length, 'En el club') + kpi('Ausencias', as.A, 'En el mes') + kpi('Justificados', as.J, 'No afectan el %');
   }
   h += '</div><div class="grid ' + (pg ? 'dos' : '') + '"><div class="card"><h2>Estado de asistencia <small>' + nomMes(F.mes) + '</small></h2>' +
     apilada([['Presentes', as.P, 'var(--good)'], ['Ausentes', as.A, 'var(--bad)'], ['Justificados', as.J, 'var(--warn)']]) + '</div>';
@@ -409,19 +403,13 @@ function vInicio(){
   /* Evolución de 6 meses */
   var serie = [];
   for(var i = 5; i >= 0; i--){ var m = sumaMes(F.mes, -i); serie.push({ m:m, a:resumenAsistencia(m, mapaIds(lista)).pct, p: pg ? resumenPagos(m, lista).pct : null }); }
-  var porCat = (F.cat ? [F.cat] : categorias()).map(function(c){
-    var l = D.jugadores.filter(function(j){ return j.categoria === c; });
-    return { c:c, n:l.filter(function(j){ return j.activo; }).length, a:resumenAsistencia(F.mes, mapaIds(l)).pct, p: pg ? resumenPagos(F.mes, l).pct : null };
-  }).filter(function(x){ return x.n; });
-  h += '<div class="grid dos"><div class="card"><h2>Evolución 6 meses</h2><div class="grafico">' + serie.map(function(s){
+  h += '<div class="grid"><div class="card"><h2>Evolución 6 meses</h2><div class="grafico">' + serie.map(function(s){
       var t = nomMes(s.m) + ' · Asistencia ' + tx(s.a) + (pg ? ' · Pagos ' + tx(s.p) : '');
       return '<div class="col" tabindex="0" data-t="' + t + '" title="' + t + '" aria-label="' + t + '"><i style="height:' + (s.a||0) + '%;background:var(--s1)"></i>' + (pg ? '<i style="height:' + (s.p||0) + '%;background:var(--s2)"></i>' : '') + '</div>';
     }).join('') + '</div><div class="ejex">' + serie.map(function(s){ return '<span>' + MESES[+s.m.slice(5)-1].slice(0,3) + '</span>'; }).join('') + '</div>' +
     '<div class="detalle" id="detalle">Toca una columna para ver el detalle.</div><div class="leyenda"><span><i class="pto" style="background:var(--s1)"></i>% Asistencia</span>' + (pg ? '<span><i class="pto" style="background:var(--s2)"></i>% Pagos</span>' : '') + '</div>' +
     '<details><summary>Ver como tabla</summary><table><tr><th>Mes</th><th>Asistencia</th>' + (pg ? '<th>Pagos</th>' : '') + '</tr>' + serie.map(function(s){ return '<tr><td>' + nomMes(s.m) + '</td><td>' + tx(s.a) + '</td>' + (pg ? '<td>' + tx(s.p) + '</td>' : '') + '</tr>'; }).join('') + '</table></details></div>';
-  h += '<div class="card"><h2>Por categoría</h2>' + (porCat.length ? '<div class="lista">' + porCat.map(function(x){
-      return '<div class="fila"><div class="info"><b>' + esc(x.c) + '</b><small>' + x.n + ' jugadores · Asistencia ' + tx(x.a) + '</small><div class="barra"><i style="width:' + (x.a||0) + '%"></i></div>' +
-        (pg ? '<small>Pagos ' + tx(x.p) + '</small><div class="barra b2"><i style="width:' + (x.p||0) + '%"></i></div>' : '') + '</div></div>'; }).join('') + '</div>' : '<div class="vacio">Aún no hay jugadores.</div>') + '</div></div>';
+  h += '</div>';
 
   var baja = activos.map(function(j){ var p = as.por[j.id]; return p && p.P + p.A ? {j:j, p:pct(p.P, p.P+p.A), r:p} : null; })
     .filter(function(x){ return x && x.p < 70; }).sort(function(a,b){ return a.p - b.p; });
@@ -430,60 +418,56 @@ function vInicio(){
       return '<div class="fila envuelve">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>' + x.d.meses.length + (x.d.meses.length === 1 ? ' mes' : ' meses') + ' · desde ' + nomMes(x.d.meses[0]) + '</small></div><div class="acciones der"><b>' + plata(x.d.total) + '</b>' + enlaceWsp(x.j, x.d) +
         '<button class="btn chico" data-a="pagar" data-id="' + x.j.id + '" data-m="' + x.d.meses[0] + '">Cobrar</button></div></div>'; }).join('') + '</div>' + (deudores.length > 8 ? '<div class="vacio">y ' + (deudores.length - 8) + ' más. Revisa la sección Pagos.</div>' : '') : '<div class="vacio">Sin deudas pendientes.</div>') + '</div>';
   h += '<div class="card"><h2>Asistencia baja <small>menos de 70%</small></h2>' + (baja.length ? '<div class="lista">' + baja.slice(0,8).map(function(x){
-      return '<div class="fila">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>' + esc(x.j.categoria) + ' · ' + x.r.P + ' de ' + (x.r.P + x.r.A) + '</small></div><b>' + x.p + '%</b></div>'; }).join('') + '</div>' : '<div class="vacio">Nadie bajo 70% este mes.</div>') + '</div></div>';
+      return '<div class="fila">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>' + x.r.P + ' de ' + (x.r.P + x.r.A) + '</small></div><b>' + x.p + '%</b></div>'; }).join('') + '</div>' : '<div class="vacio">Nadie bajo 70% este mes.</div>') + '</div></div>';
   $('#vista').innerHTML = h;
 }
 
 function vAsistencia(){
-  if(!F.catA || categorias().indexOf(F.catA) < 0){
-    var con = categorias().filter(function(c){ return D.jugadores.some(function(j){ return j.activo && j.categoria === c; }); });
-    F.catA = con[0] || categorias()[0];
-  }
-  var lista = ordenar(D.jugadores.filter(function(j){ return j.activo && j.categoria === F.catA; }));
+  var lista = ordenar(D.jugadores.filter(function(j){ return j.activo; }));
   var prev = {}; D.asistencias.forEach(function(a){ if(a[0] === F.fecha) prev[a[1]] = a[2]; });
   var cuenta = {P:0,A:0,J:0,s:0};
   var filas = lista.map(function(j){
     var e = marcas.hasOwnProperty(j.id) ? marcas[j.id] : (prev[j.id] || '');
     cuenta[e || 's']++;
-    return '<div class="fila envuelve">' + avatar(j) + '<div class="info"><b>' + esc(j.nombre) + '</b><small>' + (j.dorsal ? '#' + esc(j.dorsal) + ' · ' : '') + esc(j.categoria) + '</small></div><div class="pase der" role="group" aria-label="Asistencia de ' + esc(j.nombre) + '">' +
+    return '<div class="fila envuelve">' + avatar(j) + '<div class="info"><b>' + esc(j.nombre) + '</b><small>' + (j.dorsal ? '#' + esc(j.dorsal) : '') + '</small></div><div class="pase der" role="group" aria-label="Asistencia de ' + esc(j.nombre) + '">' +
       [['P','Presente'],['A','Ausente'],['J','Justificado']].map(function(o){ return '<button data-a="marca" data-id="' + j.id + '" data-e="' + o[0] + '" title="' + o[1] + '" aria-label="' + o[1] + '" aria-pressed="' + (e === o[0]) + '"' + (e === o[0] ? ' class="on"' : '') + '>' + o[0] + '</button>'; }).join('') + '</div></div>';
   }).join('');
-  $('#vista').innerHTML = '<div class="filtros"><input type="date" data-f="fecha" value="' + F.fecha + '" max="' + D.hoy + '" aria-label="Fecha"><select data-f="catA" aria-label="Categoría">' + opciones(categorias(), F.catA) + '</select>' +
+  $('#vista').innerHTML = '<div class="filtros"><input type="date" data-f="fecha" value="' + F.fecha + '" max="' + D.hoy + '" aria-label="Fecha">' +
     (lista.length ? '<button class="btn sec" data-a="todos">Todos presentes</button>' : '') + '</div>' +
-    '<div class="card"><h2>P = Presente · A = Ausente · J = Justificado</h2>' + (lista.length ? '<div class="lista">' + filas + '</div>' : '<div class="vacio">No hay jugadores activos en esta categoría.</div>') + '</div>' +
+    '<div class="card"><h2>P = Presente · A = Ausente · J = Justificado</h2>' + (lista.length ? '<div class="lista">' + filas + '</div>' : '<div class="vacio">No hay jugadores activos.</div>') + '</div>' +
     (lista.length ? '<div class="card guardar"><span><b>' + cuenta.P + '</b> presentes · <b>' + cuenta.A + '</b> ausentes · <b>' + cuenta.J + '</b> justif. · <b>' + cuenta.s + '</b> sin marcar</span><button class="btn" data-a="guardarAsistencia"' + (sucio ? '' : ' disabled') + '>Guardar asistencia</button></div>' : '');
 }
 
 function vPagos(){
-  $('#vista').innerHTML = '<div class="filtros">' + navMes() + '<select data-f="cat" aria-label="Categoría">' + opciones(categorias(), F.cat, 'Todas las categorías') + '</select>' +
+  $('#vista').innerHTML = '<div class="filtros">' + navMes() +
     '<select data-f="estado" aria-label="Estado"><option value="">Todos los estados</option>' + Object.keys(EST).map(function(k){ return '<option value="' + k + '"' + (F.estado === k ? ' selected' : '') + '>' + EST[k][0] + '</option>'; }).join('') + '</select>' +
     '<input data-b placeholder="Buscar jugador" aria-label="Buscar jugador" value="' + esc(F.buscar) + '"></div><div id="resultados"></div>';
   listaPagos();
 }
 function listaPagos(){
-  var r = resumenPagos(F.mes, ordenar(D.jugadores.filter(function(j){ return !F.cat || j.categoria === F.cat; })));
+  var r = resumenPagos(F.mes, ordenar(D.jugadores.slice()));
   var q = F.buscar.toLowerCase();
   var filas = r.filas.filter(function(x){ return (!F.estado || x.c.estado === F.estado) && x.j.nombre.toLowerCase().indexOf(q) >= 0; });
   $('#resultados').innerHTML = '<div class="grid kpis">' + kpi('% Pagos', tx(r.pct), nomMes(F.mes), r.pct || 0, 'b2') + kpi('Esperado', plata(r.esperado), r.filas.length + ' jugadores') + kpi('Cobrado', plata(r.cobrado), r.n.pagado + ' pagados') + kpi('Pendiente', plata(r.saldo), r.n.atrasado + ' atrasados') + '</div>' +
     '<div class="card">' + (filas.length ? '<div class="lista">' + filas.map(function(x){
       var d = deuda(x.j);
-      return '<div class="fila envuelve">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>' + esc(x.j.categoria) + ' · Cuota ' + plata(x.c.cuota) + (x.c.pagado ? (x.c.saldo ? ' · Abonado ' : ' · Pagado ') + plata(x.c.pagado) : '') + '</small>' + (d.total > (F.mes <= D.hoy.slice(0,7) ? x.c.saldo : 0) ? '<small>Deuda total ' + plata(d.total) + '</small>' : '') + '</div><div class="acciones der">' + etiqueta(x.c.estado) + (d.total ? enlaceWsp(x.j, d) : '') +
+      return '<div class="fila envuelve">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>Cuota ' + plata(x.c.cuota) + (x.c.pagado ? (x.c.saldo ? ' · Abonado ' : ' · Pagado ') + plata(x.c.pagado) : '') + '</small>' + (d.total > (F.mes <= D.hoy.slice(0,7) ? x.c.saldo : 0) ? '<small>Deuda total ' + plata(d.total) + '</small>' : '') + '</div><div class="acciones der">' + etiqueta(x.c.estado) + (d.total ? enlaceWsp(x.j, d) : '') +
         (x.c.pagos.length ? '<button class="btn sec chico" data-a="historial" data-id="' + x.j.id + '">Detalle</button>' : '') +
         (x.c.saldo ? '<button class="btn chico" data-a="pagar" data-id="' + x.j.id + '" data-m="' + F.mes + '">Cobrar</button>' : '') + '</div></div>'; }).join('') + '</div>' : '<div class="vacio">' + (F.mes < D.config.inicioCobros ? 'Los cobros comienzan en ' + nomMes(D.config.inicioCobros) + ' (se cambia en Ajustes).' : 'No hay resultados.') + '</div>') + '</div>';
 }
 
 function vJugadores(){
   if(esAdmin()) $('#extra').innerHTML = '<button class="btn" data-a="nuevo">' + svg('mas') + 'Nuevo jugador</button>';
-  $('#vista').innerHTML = '<div class="filtros"><input data-b placeholder="Buscar jugador" aria-label="Buscar jugador" value="' + esc(F.buscar) + '"><select data-f="cat" aria-label="Categoría">' + opciones(categorias(), F.cat, 'Todas las categorías') + '</select><label class="check"><input type="checkbox" data-f="verBajas"' + (F.verBajas ? ' checked' : '') + '>Ver desactivados</label></div><div id="resultados"></div>';
+  $('#vista').innerHTML = '<div class="filtros"><input data-b placeholder="Buscar jugador" aria-label="Buscar jugador" value="' + esc(F.buscar) + '"><label class="check"><input type="checkbox" data-f="verBajas"' + (F.verBajas ? ' checked' : '') + '>Ver desactivados</label></div><div id="resultados"></div>';
   listaJugadores();
 }
 function listaJugadores(){
   var q = F.buscar.toLowerCase(), mes = D.hoy.slice(0,7);
-  var l = ordenar(D.jugadores.filter(function(j){ return (F.verBajas || j.activo) && (!F.cat || j.categoria === F.cat) && j.nombre.toLowerCase().indexOf(q) >= 0; }));
+  var l = ordenar(D.jugadores.filter(function(j){ return (F.verBajas || j.activo) && j.nombre.toLowerCase().indexOf(q) >= 0; }));
   var as = resumenAsistencia(mes, mapaIds(l));
   $('#resultados').innerHTML = l.length ? '<div class="tarjetas">' + l.map(function(j){
     var p = as.por[j.id], a = p ? pct(p.P, p.P + p.A) : null;
-    return '<div class="card tarjeta' + (j.activo ? '' : ' baja') + '">' + avatar(j, 'xl') + '<b>' + esc(j.nombre) + '</b><small>' + (j.dorsal ? '#' + esc(j.dorsal) + ' · ' : '') + esc(j.categoria) + (j.activo ? '' : ' · Desactivado') + '</small><small>Asistencia del mes: <b>' + tx(a) + '</b></small>' +
+    return '<div class="card tarjeta' + (j.activo ? '' : ' baja') + '">' + avatar(j, 'xl') + '<b>' + esc(j.nombre) + '</b>' + (j.dorsal || !j.activo ? '<small>' + (j.dorsal ? '#' + esc(j.dorsal) : '') + (j.dorsal && !j.activo ? ' · ' : '') + (j.activo ? '' : 'Desactivado') + '</small>' : '') + '<small>Asistencia del mes: <b>' + tx(a) + '</b></small>' +
       (esAdmin() ? (corresponde(j, mes) ? etiqueta(cobro(j, mes).estado) : '') + '<button class="btn sec chico" data-a="editar" data-id="' + j.id + '">Editar</button>' : (j.telefono ? '<small>' + esc(j.apoderado) + ' ' + esc(j.telefono) + '</small>' : '')) + '</div>';
   }).join('') + '</div>' : '<div class="card vacio">No hay jugadores. ' + (esAdmin() ? 'Presiona "Nuevo jugador" para agregar el primero.' : '') + '</div>';
 }
@@ -494,7 +478,7 @@ function vAjustes(){
     h += '<div class="card"><h2>Datos del club y cobros</h2><form data-form="config" class="campos">' +
       campo('Nombre del club', 'nombreClub', c.nombreClub, 'text', 'full', 'required') + campo('Cuota mensual ($)', 'cuota', c.cuota, 'number', '', 'min="0" step="1" required') +
       campo('Día de vencimiento', 'diaVence', c.diaVence, 'number', '', 'min="1" max="28" required') + campo('Cobrar desde el mes', 'inicioCobros', c.inicioCobros, 'month', 'full', 'required placeholder="2026-01"') +
-      campo('Categorías (separadas por coma)', 'categorias', c.categorias, 'text', 'full', 'required') + '<div class="full"><button class="btn">Guardar cambios</button></div></form></div>';
+      '<input type="hidden" name="categorias" value="' + esc(c.categorias || 'General') + '"><div class="full"><button class="btn">Guardar cambios</button></div></form></div>';
     h += '<div class="card"><h2>Usuarios del sistema</h2><div class="lista">' + D.usuarios.map(function(u){
       return '<div class="fila envuelve"><span class="avatar">' + esc(u.usuario.charAt(0).toUpperCase()) + '</span><div class="info"><b>' + esc(u.nombre) + '</b><small>' + esc(u.usuario) + ' · ' + (u.rol === 'admin' ? 'Administrador' : 'Entrenador') + (u.activo ? '' : ' · Bloqueado') + '</small></div>' +
         (u.usuario === D.yo.usuario ? '<small class="der">Tú</small>' : '<div class="acciones der"><button class="btn sec chico" data-a="reset" data-id="' + esc(u.usuario) + '">Nueva clave</button><button class="btn peligro chico" data-a="bloquear" data-id="' + esc(u.usuario) + '" data-v="' + (u.activo ? 0 : 1) + '">' + (u.activo ? 'Bloquear' : 'Activar') + '</button></div>') + '</div>'; }).join('') +
@@ -526,12 +510,12 @@ function modalClave(obligatorio){
     '<div class="full error" id="e-clave" role="alert" hidden></div><div class="full botones">' + (obligatorio ? '<button type="button" class="btn sec" data-a="salir">Salir</button>' : '') + '<button class="btn">Guardar clave</button></div></form>', obligatorio);
 }
 function modalJugador(j){
-  j = j || { id:'', nombre:'', categoria:F.cat || categorias()[0], dorsal:'', nacimiento:'', apoderado:'', telefono:'', cuota:'', becado:false, ingreso:D.hoy, foto:'', activo:true };
+  j = j || { id:'', nombre:'', categoria:'General', dorsal:'', nacimiento:'', apoderado:'', telefono:'', cuota:'', becado:false, ingreso:D.hoy, foto:'', activo:true };
   modal(j.id ? 'Editar jugador' : 'Nuevo jugador', '<form data-form="jugador" class="campos"><input type="hidden" name="id" value="' + esc(j.id) + '">' +
     '<div class="full foto"><canvas id="lienzo" width="240" height="240" aria-label="Vista previa de la foto"></canvas><input type="range" id="zoom" min="1" max="3" step="0.01" value="1" aria-label="Acercar foto" hidden style="max-width:200px"><small id="ayudaFoto" hidden>Arrastra la foto para centrarla.</small>' +
     '<div class="acciones"><label class="btn sec chico" style="margin:0;cursor:pointer;color:var(--ink)">Elegir foto<input type="file" id="archivo" accept="image/*" hidden></label><button type="button" class="btn peligro chico" data-a="quitarFoto">Quitar</button></div></div>' +
     campo('Nombre completo', 'nombre', j.nombre, 'text', 'full', 'required maxlength="80"') +
-    '<div><label for="catJ">Categoría</label><select id="catJ" name="categoria">' + opciones(categorias(), j.categoria) + '</select></div>' +
+    '<input type="hidden" name="categoria" value="' + esc(j.categoria || 'General') + '">' +
     campo('N° de camiseta', 'dorsal', j.dorsal, 'text', '', 'maxlength="4" inputmode="numeric"') +
     campo('Fecha de nacimiento', 'nacimiento', j.nacimiento, 'date') + campo('Fecha de ingreso', 'ingreso', j.ingreso, 'date', '', 'required') +
     campo('Apoderado', 'apoderado', j.apoderado) + campo('WhatsApp (ej: +56912345678)', 'telefono', j.telefono, 'tel') +
@@ -567,7 +551,7 @@ function modalPago(id, mes){
   [mes, D.hoy.slice(0,7), sumaMes(D.hoy.slice(0,7),1), sumaMes(D.hoy.slice(0,7),2)].forEach(function(m){ if(meses.indexOf(m) < 0 && corresponde(j,m) && cobro(j,m).saldo) meses.push(m); });
   meses.sort(); if(!meses.length) return aviso('No tiene meses por pagar.');
   if(meses.indexOf(mes) < 0) mes = meses[0];
-  modal('Registrar pago', '<div class="fila">' + avatar(j) + '<div class="info"><b>' + esc(j.nombre) + '</b><small>' + esc(j.categoria) + '</small></div></div><form data-form="pago" class="campos"><input type="hidden" name="jugadorId" value="' + j.id + '">' +
+  modal('Registrar pago', '<div class="fila">' + avatar(j) + '<div class="info"><b>' + esc(j.nombre) + '</b></div></div><form data-form="pago" class="campos"><input type="hidden" name="jugadorId" value="' + j.id + '">' +
     '<div><label for="mesP">Mes</label><select id="mesP" name="mes">' + meses.map(function(m){ return '<option value="' + m + '"' + (m === mes ? ' selected' : '') + '>' + nomMes(m) + ' · ' + plata(cobro(j,m).saldo) + '</option>'; }).join('') + '</select></div>' +
     campo('Monto ($)', 'monto', cobro(j,mes).saldo, 'number', '', 'min="1" step="1" required') + campo('Fecha de pago', 'fechaPago', D.hoy, 'date', '', 'required max="' + D.hoy + '"') +
     '<div><label for="met">Método</label><select id="met" name="metodo"><option>Transferencia</option><option>Efectivo</option><option>Tarjeta</option><option>Otro</option></select></div>' +
@@ -599,7 +583,7 @@ var ACC = {
     var id = b.dataset.id, ya = b.classList.contains('on');
     marcas[id] = ya ? '' : b.dataset.e; sucio = true; vAsistencia();
   },
-  todos: function(){ D.jugadores.forEach(function(j){ if(j.activo && j.categoria === F.catA) marcas[j.id] = 'P'; }); sucio = true; vAsistencia(); },
+  todos: function(){ D.jugadores.forEach(function(j){ if(j.activo) marcas[j.id] = 'P'; }); sucio = true; vAsistencia(); },
   guardarAsistencia: function(){ api('asistencia', { fecha:F.fecha, marcas:marcas }, function(r){ marcas = {}; sucio = false; recibir(r); aviso('Asistencia guardada'); }); },
   nuevo: function(){ modalJugador(); },
   editar: function(b){ modalJugador(jug(b.dataset.id)); },
@@ -627,9 +611,9 @@ document.addEventListener('change', function(e){
   if(t.id === 'archivo') return leerFoto(t.files[0]);
   if(t.id === 'mesP'){ var f = t.form; f.monto.value = cobro(jug(f.jugadorId.value), t.value).saldo; return; }
   var k = t.dataset.f; if(!k) return;
-  if(k === 'fecha' || k === 'catA'){
+  if(k === 'fecha'){
     var v = t.value; t.value = F[k];
-    if(!v || (k === 'fecha' && v > D.hoy)) return;
+    if(!v || v > D.hoy) return;
     return descartar(function(){ F[k] = v; pintar(); });
   }
   F[k] = t.type === 'checkbox' ? t.checked : t.value; pintar();
