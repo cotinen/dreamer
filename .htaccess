@@ -5,6 +5,8 @@ DirectoryIndex index.html
   RewriteCond %{HTTPS} off
   RewriteCond %{HTTP:X-Forwarded-Proto} !https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  # La carpeta google/ y la documentación no se muestran en la web
+  RewriteRule ^(google(/|$)|README\.md$) - [F,L,NC]
 </IfModule>
 
 <IfModule mod_headers.c>
