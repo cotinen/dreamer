@@ -126,6 +126,22 @@ td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}td:fi
 .pase button.on[data-e="A"]{background:var(--bad);color:#fff}
 .pase button.on[data-e="J"]{background:var(--warn);color:#111}
 .guardar{position:sticky;bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
+.filtro-mes{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:6px}
+.filtro-mes select{width:auto;flex:0 1 220px}
+.filtro-mes small{color:var(--muted);font-size:12.5px}
+.por-semana{list-style:none}
+.por-semana .fila{align-items:flex-start}
+.quien{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.fila .info .quien b{display:inline}
+.fila .info .quien>b{min-width:0}
+.quien>span{flex:none;white-space:nowrap;font-size:13px;color:var(--ink2)}
+.quien>span b{font-size:18px;color:var(--ink)}
+.semanas{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:6px}
+.semanas>span{text-align:center;border:1px solid var(--line);border-radius:8px;padding:3px 0;color:var(--ink2);font-variant-numeric:tabular-nums}
+.semanas>span.vino{background:var(--soft);border-color:var(--soft);color:var(--ink)}
+.fila .info .semanas small{font-size:11px;color:var(--ink2);white-space:nowrap}
+.fila .info .semanas b{overflow:visible;font-size:14px}
+@media(min-width:821px){.por-semana{max-height:520px;overflow:auto;padding-right:6px}}
 .vacio{text-align:center;color:var(--muted);padding:28px 10px}
 
 .velo{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;z-index:20}
@@ -180,7 +196,7 @@ input.oculto{position:absolute;width:1px;height:1px;min-height:0;padding:0;borde
   .guardar{padding:10px 10px 10px 14px;gap:10px;font-size:12.5px;line-height:1.35}
   .guardar .largo{display:none}
 }
-@media(max-width:359px){main{padding-left:10px;padding-right:10px}aside{padding-left:2px;padding-right:2px}nav{gap:0}nav button{font-size:11px;letter-spacing:-.02em;padding-left:0;padding-right:0}}
+@media(max-width:359px){.por-semana .avatar{display:none}main{padding-left:10px;padding-right:10px}aside{padding-left:2px;padding-right:2px}nav{gap:0}nav button{font-size:11px;letter-spacing:-.02em;padding-left:0;padding-right:0}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:2s!important}}
 </style>
 </head>
@@ -249,7 +265,7 @@ function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(
 function guardado(k, v){ try{ if(v === undefined) return localStorage.getItem(k); if(v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } }
 
 var D = null, token = guardado('token') || '', vista = 'inicio';
-var F = { mes:'', fecha:'', estado:'', buscar:'', verBajas:false };
+var F = { mesSem:'', mes:'', fecha:'', estado:'', buscar:'', verBajas:false };
 var marcas = {}, sucio = false, ocupado = 0;
 var fotos = {}; /* fotos ya descargadas, para no pedirlas en cada guardado */
 
@@ -470,15 +486,50 @@ function vInicio(){
     '<details><summary>Ver como tabla</summary><table><tr><th>Mes</th><th>Asistencia</th>' + (pg ? '<th>Pagos</th>' : '') + '</tr>' + serie.map(function(s){ return '<tr><td>' + nomMes(s.m) + '</td><td>' + tx(s.a) + '</td>' + (pg ? '<td>' + tx(s.p) + '</td>' : '') + '</tr>'; }).join('') + '</table></details></div>';
   h += '</div>';
 
-  var baja = activos.map(function(j){ var p = as.por[j.id]; return p && p.P + p.A ? {j:j, p:pct(p.P, p.P+p.A), r:p} : null; })
-    .filter(function(x){ return x && x.p < 70; }).sort(function(a,b){ return a.p - b.p; });
   h += '<div class="grid ' + (pg ? 'dos' : '') + '">';
   if(pg) h += '<div class="card"><h2>Pagos pendientes <small>acumulado a hoy</small></h2>' + (deudores.length ? '<div class="lista">' + deudores.slice(0,8).map(function(x){
       return '<div class="fila envuelve">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>' + x.d.meses.length + (x.d.meses.length === 1 ? ' mes' : ' meses') + ' · desde ' + nomMes(x.d.meses[0]) + '</small></div><div class="acciones der"><b>' + plata(x.d.total) + '</b>' + enlaceWsp(x.j, x.d) +
         '<button class="btn chico" data-a="pagar" data-id="' + x.j.id + '" data-m="' + x.d.meses[0] + '">Cobrar</button></div></div>'; }).join('') + '</div>' + (deudores.length > 8 ? '<div class="vacio">y ' + (deudores.length - 8) + ' más. Revisa la sección Pagos.</div>' : '') : '<div class="vacio">Sin deudas pendientes.</div>') + '</div>';
-  h += '<div class="card"><h2>Asistencia baja <small>menos de 70%</small></h2>' + (baja.length ? '<div class="lista">' + baja.slice(0,8).map(function(x){
-      return '<div class="fila">' + avatar(x.j) + '<div class="info"><b>' + esc(x.j.nombre) + '</b><small>' + x.r.P + ' de ' + (x.r.P + x.r.A) + '</small></div><b>' + x.p + '%</b></div>'; }).join('') + '</div>' : '<div class="vacio">Nadie bajo 70% este mes.</div>') + '</div></div>';
+  h += tarjetaSemanas() + '</div>';
   $('#vista').innerHTML = h;
+}
+
+/* Cuántas veces vino cada jugador, semana por semana (de lunes a domingo) */
+function tarjetaSemanas(){
+  var actual = D.hoy.slice(0,7), mes = F.mesSem || F.mes, meses = [];
+  for(var i = 0; i < 13; i++) meses.push(sumaMes(actual, -i));
+  if(meses.indexOf(mes) < 0){ meses.push(mes); meses.sort().reverse(); }
+  var dias = new Date(Date.UTC(+mes.slice(0,4), +mes.slice(5), 0)).getUTCDate();
+  var corre = (new Date(mes + '-01T00:00:00Z').getUTCDay() + 6) % 7;
+  var semanas = [];
+  for(var d = 1; d <= dias; d++){
+    var n = Math.floor((d - 1 + corre) / 7);
+    if(!semanas[n]) semanas[n] = { desde:d, hasta:d }; else semanas[n].hasta = d;
+  }
+  var veces = {}, conRegistro = {}, entrenos = {};
+  D.asistencias.forEach(function(a){
+    if(a[0].slice(0,7) !== mes) return;
+    var id = a[1], n = Math.floor((+a[0].slice(8) - 1 + corre) / 7);
+    entrenos[a[0]] = true; conRegistro[id] = true;
+    if(!veces[id]) veces[id] = { total:0, s:[] };
+    if(a[2] === 'P'){ veces[id].total++; veces[id].s[n] = (veces[id].s[n] || 0) + 1; }
+  });
+  var lista = ordenar(D.jugadores.filter(function(j){ return j.activo || conRegistro[j.id]; }));
+  var total = Object.keys(entrenos).length;
+  var filas = lista.map(function(j){
+    var v = veces[j.id] || { total:0, s:[] };
+    return '<li class="fila">' + avatar(j) + '<div class="info"><div class="quien"><b>' + esc(j.nombre) + '</b><span><b>' + v.total + '</b> ' + (v.total === 1 ? 'vez' : 'veces') + '</span></div><div class="semanas">' +
+      semanas.map(function(w, n){
+        var rango = w.desde === w.hasta ? String(w.desde) : w.desde + '–' + w.hasta;
+        var futura = mes + '-' + ('0' + w.desde).slice(-2) > D.hoy, c = v.s[n] || 0;
+        var texto = futura ? 'sin fecha todavía' : c + (c === 1 ? ' vez' : ' veces');
+        return '<span' + (c ? ' class="vino"' : '') + ' title="Días ' + rango + ': ' + texto + '"><small><span class="solo-lector">Días </span>' + rango + '</small><b>' + (futura ? '<span aria-hidden="true">–</span><span class="solo-lector">' + texto + '</span>' : c) + '</b></span>';
+      }).join('') + '</div></div></li>';
+  }).join('');
+  return '<div class="card"><h2>Asistencia por semana</h2><div class="filtro-mes"><select data-f="mesSem" aria-label="Mes consultado">' +
+    meses.map(function(m){ var t = nomMes(m); return '<option value="' + m + '"' + (m === mes ? ' selected' : '') + '>' + t.charAt(0).toUpperCase() + t.slice(1) + '</option>'; }).join('') +
+    '</select><small>' + (total === 1 ? '1 día con asistencia' : total + ' días con asistencia') + '</small></div>' +
+    (total && lista.length ? '<ul class="lista por-semana" tabindex="0" aria-label="Veces que vino cada jugador">' + filas + '</ul>' : '<div class="vacio">No hay asistencia registrada en ' + nomMes(mes) + '.</div>') + '</div>';
 }
 
 function vAsistencia(){
@@ -644,7 +695,7 @@ var ACC = {
   tema: function(){ tema = tema === 'dark' ? 'light' : 'dark'; guardado('tema', tema); aplicarTema(); },
   ir: function(b){ descartar(function(){ vista = b.dataset.v; F.buscar = ''; pintar(); window.scrollTo(0,0); }); },
   salir: function(){ descartar(function(){ if(token) api('salir', {}, cerrar, cerrar); else cerrar(); }); },
-  mes: function(b){ F.mes = sumaMes(F.mes, +b.dataset.v); pintar(); },
+  mes: function(b){ F.mes = sumaMes(F.mes, +b.dataset.v); F.mesSem = ''; pintar(); },
   marca: function(b){
     var id = b.dataset.id, ya = b.classList.contains('on');
     marcas[id] = ya ? '' : b.dataset.e; sucio = true; conFoco(vAsistencia);
